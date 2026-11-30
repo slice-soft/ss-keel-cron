@@ -1,36 +1,82 @@
 {
-  "name": "my-addon",
-  "version": "0.1.0",
-  "description": "Description of my addon",
-  "repo": "github.com/your-user/your-repo",
-  "steps": [
-    {
-      "type": "go_get",
-      "package": "github.com/your-user/your-repo"
+    "name": "ss-keel-cron",
+    "version": "0.1.0",
+    "description": "Scheduled jobs with cron expressions — implements contracts.Scheduler",
+    "repo": "github.com/slice-soft/ss-keel-cron",
+    "capabilities": [
+        "scheduler"
+    ],
+    "panel": {
+        "register": "cronScheduler"
     },
-    {
-      "type": "property",
-      "key": "addon.example-key",
-      "example": "${ADDON_EXAMPLE_KEY:}",
-      "description": "Example runtime setting exposed through application.properties."
-    },
-    {
-      "type": "env",
-      "key": "ADDON_EXAMPLE_KEY",
-      "example": "",
-      "description": "Example environment variable consumed by application.properties."
-    },
-    {
-      "type": "create_provider_file",
-      "filename": "cmd/setup_my_addon.go",
-      "guard": "func setupMyAddon(",
-      "content": "package main\n\nimport (\n\t\"github.com/slice-soft/ss-keel-core/config\"\n\t\"github.com/slice-soft/ss-keel-core/core\"\n)\n\ntype myAddonConfig struct {\n\tExampleKey string `keel:\"addon.example-key\"`\n}\n\nfunc setupMyAddon(app *core.App) {\n\t_ = app\n\t_ = config.MustLoadConfig[myAddonConfig]()\n}\n"
-    },
-    {
-      "type": "main_code",
-      "anchor": "before_modules",
-      "guard": "setupMyAddon(",
-      "code": "setupMyAddon(app)"
-    }
-  ]
+    "steps": [
+        {
+            "type": "go_get",
+            "package": "github.com/slice-soft/ss-keel-cron"
+        },
+        {
+            "type": "property",
+            "key": "cron.enabled",
+            "example": "${CRON_ENABLED:true}",
+            "description": "Run scheduled jobs on this instance. Set false on every replica but one."
+        },
+        {
+            "type": "property",
+            "key": "cron.timezone",
+            "example": "${CRON_TIMEZONE:}",
+            "description": "IANA time zone for cron expressions (e.g. America/Bogota). Empty: UTC."
+        },
+        {
+            "type": "property",
+            "key": "cron.seconds",
+            "example": "${CRON_SECONDS:false}",
+            "description": "Accept six-field expressions with a leading seconds field."
+        },
+        {
+            "type": "property",
+            "key": "cron.shutdown-timeout",
+            "example": "${CRON_SHUTDOWN_TIMEOUT:5s}",
+            "description": "How long shutdown waits for running jobs before cancelling them."
+        },
+        {
+            "type": "env",
+            "key": "CRON_ENABLED",
+            "example": "true",
+            "description": "Run scheduled jobs on this instance. With several replicas, set false on all but one so a job does not run once per replica."
+        },
+        {
+            "type": "env",
+            "key": "CRON_TIMEZONE",
+            "example": "",
+            "description": "IANA time zone for cron expressions (e.g. America/Bogota). Empty: UTC."
+        },
+        {
+            "type": "env",
+            "key": "CRON_SECONDS",
+            "example": "false",
+            "description": "Accept six-field cron expressions with a leading seconds field."
+        },
+        {
+            "type": "env",
+            "key": "CRON_SHUTDOWN_TIMEOUT",
+            "example": "5s",
+            "description": "How long shutdown waits for running jobs before cancelling them (Go duration)."
+        },
+        {
+            "type": "create_provider_file",
+            "filename": "cmd/setup_cron.go",
+            "guard": "func setupCron(",
+            "content": "package main\n\nimport (\n\t\"github.com/slice-soft/ss-keel-core/config\"\n\t\"github.com/slice-soft/ss-keel-core/contracts\"\n\t\"github.com/slice-soft/ss-keel-core/core\"\n\tsscron \"github.com/slice-soft/ss-keel-cron/cron\"\n)\n\n// setupCron creates the job scheduler and registers it with the app, which\n// starts it in Listen and stops it on shutdown (running jobs get up to the\n// shutdown timeout to finish).\n//\n// Add jobs to the returned scheduler before app.Listen:\n//\n//\tcronScheduler.Add(contracts.Job{Name: \"cleanup\", Schedule: \"0 * * * *\", Handler: cleanup})\n//\n// keel generate scheduler <name> writes a job and registers it here.\nfunc setupCron(app *core.App, log contracts.Logger) *sscron.Scheduler {\n\tcronConfig := config.MustLoadConfig[sscron.Config]()\n\tcronConfig.Logger = log\n\n\tscheduler, err := sscron.New(cronConfig)\n\tif err != nil {\n\t\tlog.Error(\"failed to initialize cron: %v\", err)\n\t}\n\tapp.RegisterScheduler(scheduler)\n\treturn scheduler\n}\n"
+        },
+        {
+            "type": "main_code",
+            "anchor": "before_modules",
+            "guard": "setupCron(",
+            "code": "cronScheduler := setupCron(app, appLogger)\n_ = cronScheduler"
+        },
+        {
+            "type": "note",
+            "message": "Cron is ready. Add a job before app.Listen:\n\n  cronScheduler.Add(contracts.Job{Name: \"cleanup\", Schedule: \"0 * * * *\", Handler: cleanup})\n\nOr generate one: keel generate scheduler cleanup\n\nRunning several replicas? Set CRON_ENABLED=false on all but one, or each job runs once per replica."
+        }
+    ]
 }

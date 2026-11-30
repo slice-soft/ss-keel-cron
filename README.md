@@ -1,149 +1,131 @@
 <img src="https://cdn.slicesoft.dev/boat.svg" width="400" />
 
-# ss-keel-addon-template
-Base template for building Keel addons with a ready `keel-addon.json` contract, CI/CD scaffolding, and release automation.
+# ss-keel-cron
+Official cron addon for Keel — scheduled jobs with cron expressions, implements contracts.Scheduler.
 
-[![Template Repo](https://img.shields.io/badge/Template-ss--keel--addon--template-0A7F5A)](https://github.com/slice-soft/ss-keel-addon-template)
-[![Use this template](https://img.shields.io/badge/GitHub-Use%20this%20template-1f6feb)](https://github.com/slice-soft/ss-keel-addon-template/generate)
+[![CI](https://github.com/slice-soft/ss-keel-cron/actions/workflows/ci.yml/badge.svg)](https://github.com/slice-soft/ss-keel-cron/actions)
+[![Release](https://img.shields.io/github/v/release/slice-soft/ss-keel-cron)](https://github.com/slice-soft/ss-keel-cron/releases)
 ![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)
+[![Go Report Card](https://goreportcard.com/badge/github.com/slice-soft/ss-keel-cron)](https://goreportcard.com/report/github.com/slice-soft/ss-keel-cron)
+[![Go Reference](https://pkg.go.dev/badge/github.com/slice-soft/ss-keel-cron.svg)](https://pkg.go.dev/github.com/slice-soft/ss-keel-cron)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Made in Colombia](https://img.shields.io/badge/Made%20in-Colombia-FCD116?labelColor=003893)
 
 
-This repository is a **base template** for building **Keel Framework** addons.
-It helps developers and companies quickly create functional addons with CI/CD, testing, and automated releases.
-It also serves as a reference for the `keel-addon.json` contract used by the CLI to download and integrate addons into Keel projects.
+## Scheduled jobs for Keel
+
+`ss-keel-cron` runs background jobs on a cron schedule in a [Keel](https://keel-go.dev) project, using the expression parser and runner of [robfig/cron v3](https://github.com/robfig/cron).
+It implements `contracts.Scheduler` from `ss-keel-core`, so `app.RegisterScheduler` starts it when the app listens and stops it on shutdown.
 
 ---
 
-## 🚀 Template structure
-
-```
-ss-keel-addon-template/
-├── .github/workflows/
-│   ├── ci.yml            # go vet + tests on every PR
-│   └── release.yml       # release-please + Go proxy check on main
-├── myaddon/              # Addon code: rename the package and the MyAddon type
-│   ├── addon.go
-│   └── addon_test.go
-├── .gitignore
-├── .release-please-manifest.json
-├── release-please-config.json
-├── CONTRIBUTING.md       # Contribution guide
-├── keel-addon.json       # Addon contract for the CLI
-├── LICENSE
-├── README.md
-└── go.mod
-```
-
----
-
-## 🛠️ Create a new addon
-
-Recommended option (GitHub Template):
-
-1. Open this repository on GitHub.
-2. Click **Use this template**.
-3. Create your new repository from this template.
-4. Clone your new repository locally.
-
-Alternative option (manual clone):
+## 🚀 Installation
 
 ```bash
-# Clone the template into a new project
-git clone https://github.com/slice-soft/ss-keel-addon-template.git my-addon
-cd my-addon
-
-# Delete the existing git history
-rm -rf .git
-
-# Initialize a new git repository
-git init
-
-# Update the Go module path
-go mod edit -module github.com/my-company/my-addon
-go mod tidy
+keel add cron
 ```
 
-> `my-addon` is now ready to be developed and registered in Keel.
-
-Edit `keel-addon.json` with your addon's real values (`name`, `repo`, `version`, `steps`, etc.).
+The Keel CLI will:
+1. Add `github.com/slice-soft/ss-keel-cron` as a dependency.
+2. Create `cmd/setup_cron.go` and inject `cronScheduler := setupCron(app, appLogger)` into `cmd/main.go`.
+3. Add `cron.*` properties to `application.properties` and `CRON_*` examples to `.env` and `.env.example`.
 
 ---
 
-## ⚡️ Keel integration
+## ⚙️ Configuration
 
-* Place your addon logic in `myaddon/` (rename it). `MyAddon` already implements `contracts.Addon`, `contracts.Debuggable` and `contracts.Manifestable`, and shows how to stream events to DevPanel.
-* Define metadata in `keel-addon.json`. This file is the contract the Keel CLI validates to install and integrate the addon.
+| Property | Env var | Default | |
+|---|---|---|---|
+| `cron.enabled` | `CRON_ENABLED` | `true` | Run jobs on this instance |
+| `cron.timezone` | `CRON_TIMEZONE` | UTC | IANA zone the expressions use (`America/Bogota`) |
+| `cron.seconds` | `CRON_SECONDS` | `false` | Six-field expressions with a leading seconds field |
+| `cron.shutdown-timeout` | `CRON_SHUTDOWN_TIMEOUT` | `5s` | How long shutdown waits for running jobs |
+| `cron.disable-tracing` | — | `false` | No OpenTelemetry span per run |
 
-See [`keel-addon.json`](./keel-addon.json) for a complete, working example: a `go_get`, a property, an env var, a generated `cmd/setup_my_addon.go` and the line injected into `cmd/main.go`.
+In code:
 
-* The Keel CLI uses this file to:
-  * Resolve the module to download (`repo`).
-  * Validate that the addon matches the expected format.
-  * Execute `steps` to integrate changes automatically across `application.properties`, `.env`, and `cmd/main.go`.
-* Prefer `config.MustLoadConfig[T]` in generated provider files so addon runtime config comes from `application.properties` with env overrides, instead of reading individual keys manually.
+```go
+scheduler, err := sscron.New(sscron.Config{
+    Enabled:  true,
+    Timezone: "America/Bogota",
+    Logger:   appLogger,
+    OnError: func(job string, err error) {
+        alerts.Notify("job %s failed: %v", job, err)
+    },
+})
+app.RegisterScheduler(scheduler)
+```
+
+`New` fails only on an unknown time zone.
 
 ---
 
-## 🧭 `keel add` flow in the ecosystem
+## ⏱️ Jobs
 
-The CLI supports two installation paths:
-
-1. **Official or verified addons**
-
-```bash
-keel add gorm
+```go
+err := cronScheduler.Add(contracts.Job{
+    Name:     "cleanup-expired-sessions",
+    Schedule: "0 * * * *", // every hour
+    Handler: func(ctx context.Context) error {
+        return sessions.DeleteExpired(ctx)
+    },
+})
 ```
 
-* `gorm` is interpreted as an alias.
-* The CLI checks the `ss-keel-addons` alias repository.
-* If the alias exists, it gets the addon URL, downloads it, and validates its `keel-addon.json`.
-* Then it executes the defined `steps` to integrate it automatically into the project.
+`Add` returns an error for an empty or repeated name, a nil handler or an invalid expression, so a typo fails at startup instead of never running. Jobs added after the scheduler started are scheduled right away.
 
-2. **Unofficial addons or addons not verified by SliceSoft/community**
+| Expression | Meaning |
+|---|---|
+| `*/15 * * * *` | Every 15 minutes |
+| `0 9 * * 1-5` | Weekdays at 9:00 |
+| `0 0 1 * *` | First day of each month |
+| `@hourly`, `@daily`, `@weekly` | Descriptors |
+| `@every 30s` | Fixed interval |
+| `*/10 * * * * *` | Every 10 seconds (`cron.seconds=true`) |
 
-```bash
-keel add github.com/user/repo
-```
+Each run:
 
-* The CLI uses the provided repository directly.
-* It downloads the module and validates its `keel-addon.json`.
-* If validation passes, it applies the automatic integration steps the same way as official addons.
+- gets a context that is cancelled when shutdown runs out of time;
+- is **skipped** if the previous run of the same job is still going, never stacked;
+- recovers a panic and reports it as a failed run;
+- logs a failure with `Warn` and calls `Config.OnError`.
+
+`Run(ctx, name)` runs a job now, in the caller's goroutine, with the same guarantees; `Jobs()` returns each job's next run, run and failure counts, last duration and last error.
 
 ---
 
-## 📚 Alias library: `ss-keel-addons`
+## 🛑 Shutdown
 
-`ss-keel-addons` works as an alias catalog/library for addons.
+`app.RegisterScheduler` registers `Stop` as a shutdown hook. On SIGINT/SIGTERM no new run starts; running jobs get `cron.shutdown-timeout` (5 s) to finish, then their context is cancelled and they get one more second to return. The cap leaves the rest of core's 10 s shutdown deadline to the hooks that run after it, such as the OpenTelemetry flush.
 
-* Stores the relationship `alias -> repository URL`.
-* Lets the CLI verify whether an alias exists before installing.
-* Centralizes official or community-verified addons.
-* Acts as the entry point for pre-validation before the automatic download and integration process.
+---
+
+## 🧭 Several replicas
+
+Every instance runs every job. With more than one replica, set `CRON_ENABLED=false` on all but one (a dedicated worker service works well), or make the jobs idempotent.
+
+---
+
+## 🔭 Tracing and DevPanel
+
+Each run records an OpenTelemetry span `cron <name>` with `cron.job.name`, `cron.job.schedule` and `cron.job.trigger` (`schedule` or `manual`). Database and HTTP calls made with the job's `ctx` nest under it. Spans go to the global tracer provider, so they appear when `ss-keel-otel` is enabled and cost nothing otherwise.
+
+With DevPanel installed, `keel add` writes `cronScheduler.RegisterWithPanel(panel)`: every run, failure and skipped run shows up in the Addons tab.
 
 ---
 
 ## 🤚 CI/CD and releases
 
-Both workflows are live and use the shared [ss-pipeline](https://github.com/slice-soft/ss-pipeline) jobs:
-
-* `.github/workflows/ci.yml` runs `go vet` and the tests on every pull request.
-* `.github/workflows/release.yml` runs release-please on `main` and checks that the
-  new version is reachable through the Go module proxy. It derives the module path
-  from the repository name and is skipped in the template itself, so a repository
-  created from it releases without editing the file.
-
-Use [Conventional Commits](https://www.conventionalcommits.org/) so release-please can
-compute the next version.
+- **CI** runs on every pull request targeting `main` via `.github/workflows/ci.yml`.
+- **Releases** are created automatically on merge to `main` via `.github/workflows/release.yml` using Release Please.
 
 ---
 
 ## 💡 Recommendations
 
-* Keep your addons independent and modular.
-* Use Keel events and guards to extend functionality without touching the core.
-* Document each addon in its own project README.
+* Keep handlers idempotent: a deploy, a restart or a second replica can repeat a run.
+* Pass the job's `ctx` to every database and HTTP call, so shutdown can cancel them and their spans nest under the run.
+* Set `CRON_TIMEZONE` explicitly when a schedule means a local hour ("9:00 in Bogotá"); the default is UTC.
 
 ---
 
@@ -170,7 +152,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## Links
 
 - Website: [keel-go.dev](https://keel-go.dev)
-- GitHub: [github.com/slice-soft/ss-keel-addon-template](https://github.com/slice-soft/ss-keel-addon-template)
+- GitHub: [github.com/slice-soft/ss-keel-cron](https://github.com/slice-soft/ss-keel-cron)
 - Documentation: [docs.keel-go.dev](https://docs.keel-go.dev)
 
 ---

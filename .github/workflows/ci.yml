@@ -1,0 +1,13 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  go-ci:
+    uses: slice-soft/ss-pipeline/.github/workflows/ci-go.yml@v0
+    with:
+      go-versions: '["1.26.0", "stable"]'
+      max-go-directive: "1.26"
+    secrets: inherit

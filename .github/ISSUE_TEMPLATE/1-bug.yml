@@ -1,0 +1,73 @@
+name: 🐛 Bug report
+description: Something does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! Please search [existing issues](https://github.com/slice-soft/ss-keel-cron/issues?q=is%3Aissue) first.
+        Just need help? The fastest answer is in **`#help`** on the [SliceSoft Discord](https://discord.gg/JTTXyX5cEQ).
+        **Security problems:** do not open an issue — follow the [security policy](https://github.com/slice-soft/ss-community/blob/main/SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest steps or code that show the problem.
+      placeholder: "1. Create an app with `keel new demo`
+2. ...
+3. Run `go run .`"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`ss-keel-cron` version (from `go.mod`)"
+      placeholder: v0.0.0
+    validations:
+      required: true
+  - type: input
+    id: go
+    attributes:
+      label: Go version
+      description: Output of `go version`.
+      placeholder: go1.25.0 darwin/arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      description: Paste it as text. It is formatted as code automatically.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true

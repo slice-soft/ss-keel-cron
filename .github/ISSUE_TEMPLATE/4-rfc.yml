@@ -1,0 +1,43 @@
+name: 📐 RFC (major change)
+description: Propose a breaking or architectural change before building it.
+title: "RFC: "
+labels: ["RFC"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An RFC (request for comments) is how major changes are discussed before any code is written,
+        as described in [GOVERNANCE.md](https://github.com/slice-soft/ss-community/blob/main/GOVERNANCE.md).
+        New RFCs are announced in **`#rfcs`** on the [SliceSoft Discord](https://discord.gg/JTTXyX5cEQ); the decision is recorded here.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One paragraph explaining the proposal.
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: What problem does this solve, and why now?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Detailed proposal
+      description: API sketches, examples, and how it fits the current design.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact and migration
+      description: Breaking changes, migration path, and who is affected.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
